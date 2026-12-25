@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local `wrangler dev` testing.
+# In production, set with: npx wrangler secret put OFFICE_ACCESS_KEY
+OFFICE_ACCESS_KEY=office-dev-key-change-me

@@ -1,0 +1,14 @@
+.DS_Store
+Thumbs.db
+*.log
+gmailpass.txt
+*pass*.txt
+*secret*
+.env*
+/android/.gradle/
+/android/local.properties
+/android/app/build/
+/android/build/
+/worker/node_modules/
+/worker/.wrangler/
+/worker/.dev.vars

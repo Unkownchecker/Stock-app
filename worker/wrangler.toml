@@ -1,0 +1,14 @@
+name = "office-stock-sync"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+APP_NAME = "OfficeStock"
+
+# After creating your D1 database (`npx wrangler d1 create office-stock-db`),
+# replace the database_id below with the UUID printed by Wrangler.
+[[d1_databases]]
+binding = "DB"
+database_name = "office-stock-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
