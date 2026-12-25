@@ -4,6 +4,7 @@ Thumbs.db
 gmailpass.txt
 *pass*.txt
 *secret*
+*BACKUP.txt
 .env*
 /android/.gradle/
 /android/local.properties

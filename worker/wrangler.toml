@@ -10,5 +10,5 @@ APP_NAME = "OfficeStock"
 [[d1_databases]]
 binding = "DB"
 database_name = "office-stock-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "cf73fa18-2ad2-4b5e-831b-44bb5c5dbbdc"
 migrations_dir = "migrations"

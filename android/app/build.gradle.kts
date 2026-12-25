@@ -15,8 +15,8 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        // Can be populated with your deployed Cloudflare Worker URL before releasing APKs
-        buildConfigField("String", "DEFAULT_WORKER_URL", "\"\"")
+        // Pre-configured with deployed Cloudflare Worker URL (still editable in app connection screen)
+        buildConfigField("String", "DEFAULT_WORKER_URL", "\"https://office-stock-sync.hakimistocks00.workers.dev\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
