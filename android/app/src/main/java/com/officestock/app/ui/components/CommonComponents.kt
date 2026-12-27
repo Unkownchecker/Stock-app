@@ -85,6 +85,7 @@ import com.officestock.app.data.repository.InventoryRepository
 import com.officestock.app.data.repository.LocationWithPath
 import com.officestock.app.data.repository.ProductSpotBalance
 import com.officestock.app.data.repository.ProductWithStock
+import com.officestock.app.data.repository.StockDomainHelper
 import com.officestock.app.data.repository.SyncStatusUi
 import com.officestock.app.ui.theme.BrandEmerald
 import com.officestock.app.ui.theme.BrandMint
@@ -337,11 +338,96 @@ fun PhotoPickerRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WhereKeptSpotsList(
+    spots: List<ProductSpotBalance>,
+    unit: String,
+    locations: List<LocationWithPath> = emptyList(),
+    onSpotClick: ((String) -> Unit)? = null
+) {
+    if (spots.isEmpty()) {
+        Text("Not placed on any shelf yet", style = MaterialTheme.typography.bodyMedium)
+        return
+    }
+
+    val rackGroups = remember(spots, locations) {
+        if (locations.isEmpty()) emptyList()
+        else StockDomainHelper.groupSpotsByRack(spots, locations.map { it.location })
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (rackGroups.size >= 2 || rackGroups.any { it.spots.size >= 2 }) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                rackGroups.forEach { group ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "${group.groupPath}: ${group.totalQuantity} $unit",
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        spots.forEach { spot ->
+            Surface(
+                color = BrandMint.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(8.dp),
+                modifier = if (onSpotClick != null) {
+                    Modifier.fillMaxWidth().clickable { onSpotClick(spot.locationId) }
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Place,
+                        contentDescription = null,
+                        tint = BrandEmerald,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = spot.locationPath,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "${spot.quantity} $unit",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = BrandEmerald
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun LocationPickerDialog(
     title: String,
     locations: List<LocationWithPath>,
     selectedLocationId: String?,
+    spotQuantities: Map<String, Int> = emptyMap(),
+    unit: String = "",
     onSelect: (LocationWithPath) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -398,9 +484,11 @@ fun LocationPickerDialog(
                                     Spacer(Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(loc.path, style = MaterialTheme.typography.bodyLarge)
+                                        val qtyHere = spotQuantities[loc.location.id] ?: 0
                                         val meta = buildString {
                                             append(loc.location.level)
                                             if (loc.location.code.isNotBlank()) append(" • ${loc.location.code}")
+                                            if (qtyHere > 0) append(" • $qtyHere $unit here".trimEnd())
                                         }
                                         Text(meta, style = MaterialTheme.typography.bodyMedium)
                                     }
@@ -583,12 +671,15 @@ fun StockActionDialog(
         }
     )
 
+    val spotQtyMap = remember(product) { product.spots.associate { it.locationId to it.quantity } }
     if (pickingFor == "FROM") {
-        val spotsOnly = locations.filter { l -> product.spots.any { it.locationId == l.location.id && it.quantity > 0 } }
+        val spotsOnly = locations.filter { l -> (spotQtyMap[l.location.id] ?: 0) > 0 }
         LocationPickerDialog(
             title = "Select Source Location",
             locations = spotsOnly,
             selectedLocationId = fromLoc?.location?.id,
+            spotQuantities = spotQtyMap,
+            unit = product.product.unit,
             onSelect = {
                 fromLoc = it
                 pickingFor = null
@@ -600,6 +691,8 @@ fun StockActionDialog(
             title = "Select Storage Location",
             locations = locations,
             selectedLocationId = toLoc?.location?.id,
+            spotQuantities = spotQtyMap,
+            unit = product.product.unit,
             onSelect = {
                 toLoc = it
                 pickingFor = null

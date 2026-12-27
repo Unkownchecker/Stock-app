@@ -71,6 +71,7 @@ import com.officestock.app.ui.components.StockActionDialog
 import com.officestock.app.ui.components.StockBadge
 import com.officestock.app.ui.components.StockDialogMode
 import com.officestock.app.ui.components.SyncStatusChip
+import com.officestock.app.ui.components.WhereKeptSpotsList
 import com.officestock.app.ui.screens.AuthScreen
 import com.officestock.app.ui.screens.BarcodeScannerScreen
 import com.officestock.app.ui.screens.DashboardScreen
@@ -377,29 +378,19 @@ fun OfficeStockRoot(vm: OfficeStockViewModel) {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Where it's kept:", style = MaterialTheme.typography.labelMedium)
-                        if (matched.spots.isEmpty()) {
-                            Text("No shelf assigned yet.", style = MaterialTheme.typography.bodyMedium)
-                        } else {
-                            matched.spots.forEach { spot ->
-                                Surface(color = BrandMint.copy(alpha = 0.5f), shape = RoundedCornerShape(8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(spot.locationPath, modifier = Modifier.weight(1f))
-                                        Text("${spot.quantity} ${matched.product.unit}", fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WhereKeptSpotsList(
+                            spots = matched.spots,
+                            unit = matched.product.unit,
+                            locations = locations
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Button(
                                 onClick = {
                                     vm.dismissScanModals()
                                     quickStockAction = matched to StockDialogMode.IN
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("+ Stock In") }
+                            ) { Text("+ In") }
                             OutlinedButton(
                                 enabled = matched.totalQuantity > 0,
                                 onClick = {
@@ -407,7 +398,15 @@ fun OfficeStockRoot(vm: OfficeStockViewModel) {
                                     quickStockAction = matched to StockDialogMode.OUT
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("- Stock Out") }
+                            ) { Text("- Out") }
+                            OutlinedButton(
+                                enabled = matched.totalQuantity > 0,
+                                onClick = {
+                                    vm.dismissScanModals()
+                                    quickStockAction = matched to StockDialogMode.MOVE
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Move") }
                         }
                     }
                 },

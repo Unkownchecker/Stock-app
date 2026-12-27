@@ -97,4 +97,34 @@ class StockDomainHelperTest {
         assertTrue(StockDomainHelper.matchesLocationQuery(locs.first(), "near door"))
         assertEquals(false, StockDomainHelper.matchesLocationQuery(locs.first(), "basement"))
     }
+
+    @Test
+    fun groupSpotsByRackAggregatesShelvesPerRack() {
+        val zone = LocationEntity("z1", null, "ZONE", "Store Room", "SR", "OFFICESTOCK:LOC:z1", "", null, 1L, 1L, null)
+        val rackA = LocationEntity("rA", "z1", "RACK", "Rack A", "A", "OFFICESTOCK:LOC:rA", "", null, 1L, 1L, null)
+        val rackB = LocationEntity("rB", "z1", "RACK", "Rack B", "B", "OFFICESTOCK:LOC:rB", "", null, 1L, 1L, null)
+        val binA1 = LocationEntity("bA1", "rA", "BIN", "Shelf 1", "A1", "OFFICESTOCK:LOC:bA1", "", null, 1L, 1L, null)
+        val binA2 = LocationEntity("bA2", "rA", "BIN", "Shelf 2", "A2", "OFFICESTOCK:LOC:bA2", "", null, 1L, 1L, null)
+        val binB1 = LocationEntity("bB1", "rB", "BIN", "Shelf 1", "B1", "OFFICESTOCK:LOC:bB1", "", null, 1L, 1L, null)
+        val locs = listOf(zone, rackA, rackB, binA1, binA2, binB1)
+
+        val prod = ProductEntity("p1", "Box File", "BF-1", "", "Stationery", "pcs", 2, "", null, 1L, 1L, null)
+        val bals = listOf(
+            StockBalanceEntity("p1::bA1", "p1", "bA1", 4, 1L),
+            StockBalanceEntity("p1::bA2", "p1", "bA2", 3, 1L),
+            StockBalanceEntity("p1::bB1", "p1", "bB1", 5, 1L)
+        )
+        val enriched = StockDomainHelper.enrichProducts(listOf(prod), locs, bals).first()
+        val groups = StockDomainHelper.groupSpotsByRack(enriched.spots, locs)
+
+        assertEquals(2, groups.size)
+        val groupA = groups.first { it.groupId == "rA" }
+        val groupB = groups.first { it.groupId == "rB" }
+        assertEquals(7, groupA.totalQuantity)
+        assertEquals(2, groupA.spots.size)
+        assertEquals("Store Room › Rack A", groupA.groupPath)
+        assertEquals(5, groupB.totalQuantity)
+        assertEquals(1, groupB.spots.size)
+        assertEquals("Store Room › Rack B", groupB.groupPath)
+    }
 }

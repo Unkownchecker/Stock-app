@@ -52,6 +52,7 @@ import com.officestock.app.data.repository.ProductWithStock
 import com.officestock.app.data.repository.StockDomainHelper
 import com.officestock.app.ui.components.EntityPhotoThumbnail
 import com.officestock.app.ui.components.StockBadge
+import com.officestock.app.ui.components.WhereKeptSpotsList
 import com.officestock.app.ui.theme.BrandEmerald
 import com.officestock.app.ui.theme.BrandMint
 import com.officestock.app.ui.theme.StatusDangerBg
@@ -155,37 +156,32 @@ fun DashboardScreen(
                                 .fillMaxWidth()
                                 .clickable { onProductClick(item.product.id) }
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(12.dp)
-                            ) {
-                                EntityPhotoThumbnail(
-                                    photoId = item.product.photoId,
-                                    repository = repository,
-                                    size = 50.dp
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        item.product.name,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    EntityPhotoThumbnail(
+                                        photoId = item.product.photoId,
+                                        repository = repository,
+                                        size = 46.dp
                                     )
-                                    val spotSummary = if (item.spots.isEmpty()) {
-                                        "No shelf assigned"
-                                    } else {
-                                        "Kept at: " + item.spots.joinToString(", ") { "${it.locationPath} (${it.quantity})" }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            item.product.name,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(item.product.category, style = MaterialTheme.typography.bodyMedium)
                                     }
-                                    Text(
-                                        spotSummary,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    StockBadge(item.totalQuantity, item.product.unit, item.product.minQuantity)
                                 }
-                                Spacer(Modifier.width(8.dp))
-                                StockBadge(item.totalQuantity, item.product.unit, item.product.minQuantity)
+                                WhereKeptSpotsList(
+                                    spots = item.spots,
+                                    unit = item.product.unit,
+                                    locations = locations,
+                                    onSpotClick = onLocationClick
+                                )
                             }
                         }
                     }
@@ -302,37 +298,30 @@ fun DashboardScreen(
                             .fillMaxWidth()
                             .clickable { onProductClick(item.product.id) }
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(12.dp)
-                        ) {
-                            EntityPhotoThumbnail(
-                                photoId = item.product.photoId,
-                                repository = repository,
-                                size = 48.dp
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                EntityPhotoThumbnail(
+                                    photoId = item.product.photoId,
+                                    repository = repository,
+                                    size = 44.dp
+                                )
+                                Spacer(Modifier.width(12.dp))
                                 Text(
                                     item.product.name,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                val spotSummary = if (item.spots.isEmpty()) {
-                                    "No location assigned"
-                                } else {
-                                    "Kept at: " + item.spots.joinToString(", ") { "${it.locationPath} (${it.quantity})" }
-                                }
-                                Text(
-                                    spotSummary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Spacer(Modifier.width(8.dp))
+                                StockBadge(item.totalQuantity, item.product.unit, item.product.minQuantity)
                             }
-                            Spacer(Modifier.width(8.dp))
-                            StockBadge(item.totalQuantity, item.product.unit, item.product.minQuantity)
+                            WhereKeptSpotsList(
+                                spots = item.spots,
+                                unit = item.product.unit,
+                                locations = locations,
+                                onSpotClick = onLocationClick
+                            )
                         }
                     }
                 }

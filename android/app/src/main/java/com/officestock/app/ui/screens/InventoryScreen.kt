@@ -67,6 +67,7 @@ import com.officestock.app.ui.components.QrPreviewDialog
 import com.officestock.app.ui.components.StockActionDialog
 import com.officestock.app.ui.components.StockBadge
 import com.officestock.app.ui.components.StockDialogMode
+import com.officestock.app.ui.components.WhereKeptSpotsList
 import com.officestock.app.ui.theme.BrandEmerald
 import com.officestock.app.ui.theme.BrandMint
 import com.officestock.app.ui.theme.StatusDangerText
@@ -203,6 +204,7 @@ fun InventoryScreen(
                 items(filtered, key = { it.product.id }) { item ->
                     ProductRowCard(
                         item = item,
+                        locations = locations,
                         repository = repository,
                         onClick = { onOpenDetail(item.product.id) },
                         onQuickIn = { actionTarget = item to StockDialogMode.IN },
@@ -232,6 +234,7 @@ fun InventoryScreen(
 @Composable
 private fun ProductRowCard(
     item: ProductWithStock,
+    locations: List<LocationWithPath>,
     repository: InventoryRepository,
     onClick: () -> Unit,
     onQuickIn: () -> Unit,
@@ -270,39 +273,12 @@ private fun ProductRowCard(
                 StockBadge(item.totalQuantity, item.product.unit, item.product.minQuantity)
             }
 
-            // Where it is kept
-            if (item.spots.isEmpty()) {
-                Text("Not placed in any shelf yet", style = MaterialTheme.typography.bodyMedium)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    item.spots.take(2).forEach { spot ->
-                        Surface(color = BrandMint.copy(alpha = 0.45f), shape = RoundedCornerShape(8.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp)
-                            ) {
-                                Icon(Icons.Default.Place, contentDescription = null, tint = BrandEmerald, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = spot.locationPath,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${spot.quantity} ${item.product.unit}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = BrandEmerald
-                                )
-                            }
-                        }
-                    }
-                    if (item.spots.size > 2) {
-                        Text("+${item.spots.size - 2} more locations", style = MaterialTheme.typography.labelMedium, color = BrandEmerald)
-                    }
-                }
-            }
+            // Show all racks/shelves and exact quantity at each spot
+            WhereKeptSpotsList(
+                spots = item.spots,
+                unit = item.product.unit,
+                locations = locations
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 FilledTonalButton(onClick = onQuickIn, modifier = Modifier.weight(1f)) {
@@ -452,6 +428,44 @@ fun ProductDetailScreen(
             Text("Where It's Kept (${product.spots.size} spots)", style = MaterialTheme.typography.titleMedium)
         }
 
+        val rackGroups = StockDomainHelper.groupSpotsByRack(
+            product.spots,
+            locations.map { it.location }
+        )
+        if (rackGroups.size >= 2 || rackGroups.any { it.spots.size >= 2 }) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Totals by Rack / Area", style = MaterialTheme.typography.labelMedium)
+                        rackGroups.forEach { group ->
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "${group.groupPath} (${group.spots.size} ${if (group.spots.size == 1) "shelf" else "shelves"})",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${group.totalQuantity} ${product.product.unit}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BrandEmerald
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (product.spots.isEmpty()) {
             item {
                 Card(
@@ -475,29 +489,50 @@ fun ProductDetailScreen(
                         .fillMaxWidth()
                         .clickable { onOpenLocation(spot.locationId) }
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(14.dp)
-                    ) {
-                        Icon(Icons.Default.Place, contentDescription = null, tint = BrandEmerald)
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(spot.locationPath, fontWeight = FontWeight.SemiBold)
-                            if (spot.locationCode.isNotBlank()) {
-                                Text("Code: ${spot.locationCode}", style = MaterialTheme.typography.bodyMedium)
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Place, contentDescription = null, tint = BrandEmerald)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(spot.locationPath, fontWeight = FontWeight.SemiBold)
+                                if (spot.locationCode.isNotBlank()) {
+                                    Text("Code: ${spot.locationCode}", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            Surface(color = BrandMint, shape = RoundedCornerShape(999.dp)) {
+                                Text(
+                                    "${spot.quantity} ${product.product.unit}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = BrandEmerald,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
                             }
                         }
-                        Text(
-                            "${spot.quantity} ${product.product.unit}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = BrandEmerald
-                        )
-                        IconButton(onClick = {
-                            actionModeAndLoc = StockDialogMode.MOVE to spot.locationId
-                        }) {
-                            Icon(Icons.Default.SwapHoriz, contentDescription = "Move from this spot")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilledTonalButton(
+                                onClick = { actionModeAndLoc = StockDialogMode.IN to spot.locationId },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("+ In") }
+                            OutlinedButton(
+                                onClick = { actionModeAndLoc = StockDialogMode.OUT to spot.locationId },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("- Out") }
+                            OutlinedButton(
+                                onClick = { actionModeAndLoc = StockDialogMode.MOVE to spot.locationId },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Move") }
                         }
                     }
+                }
+            }
+            item {
+                OutlinedButton(
+                    onClick = { actionModeAndLoc = StockDialogMode.IN to null },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Put Stock on Another Shelf / Rack")
                 }
             }
         }

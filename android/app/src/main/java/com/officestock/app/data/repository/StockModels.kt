@@ -20,6 +20,13 @@ data class ProductSpotBalance(
     val quantity: Int
 )
 
+data class RackStockGroup(
+    val groupId: String,
+    val groupPath: String,
+    val totalQuantity: Int,
+    val spots: List<ProductSpotBalance>
+)
+
 data class ProductWithStock(
     val product: ProductEntity,
     val totalQuantity: Int,
@@ -183,5 +190,35 @@ object StockDomainHelper {
         return loc.path.lowercase().contains(q) ||
             loc.location.code.lowercase().contains(q) ||
             loc.location.notes.lowercase().contains(q)
+    }
+
+    fun groupSpotsByRack(
+        spots: List<ProductSpotBalance>,
+        locations: List<LocationEntity>
+    ): List<RackStockGroup> {
+        if (spots.isEmpty()) return emptyList()
+        val locById = locations.associateBy { it.id }
+        val pathMap = buildLocationPathMap(locations)
+
+        val grouped = linkedMapOf<String, MutableList<ProductSpotBalance>>()
+        for (spot in spots) {
+            val loc = locById[spot.locationId]
+            val groupId = if (loc != null && loc.level == "BIN" && !loc.parentId.isNullOrBlank() && locById.containsKey(loc.parentId)) {
+                loc.parentId
+            } else {
+                spot.locationId
+            }
+            grouped.getOrPut(groupId) { mutableListOf() }.add(spot)
+        }
+
+        return grouped.map { (groupId, groupSpots) ->
+            val groupPath = pathMap[groupId] ?: groupSpots.first().locationPath
+            RackStockGroup(
+                groupId = groupId,
+                groupPath = groupPath,
+                totalQuantity = groupSpots.sumOf { it.quantity },
+                spots = groupSpots.sortedByDescending { it.quantity }
+            )
+        }.sortedByDescending { it.totalQuantity }
     }
 }
