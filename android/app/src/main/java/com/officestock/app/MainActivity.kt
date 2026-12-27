@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -109,6 +110,8 @@ fun OfficeStockRoot(vm: OfficeStockViewModel) {
 
     val activeTab by vm.activeTab.collectAsState()
     val inventoryFilter by vm.inventoryFilter.collectAsState()
+    val inventoryQuery by vm.inventorySearchQuery.collectAsState()
+    val searchFocusTick by vm.searchFocusTick.collectAsState()
     val selectedProductId by vm.selectedProductId.collectAsState()
     val selectedLocationId by vm.selectedLocationId.collectAsState()
     val showSettings by vm.showSettings.collectAsState()
@@ -179,6 +182,9 @@ fun OfficeStockRoot(vm: OfficeStockViewModel) {
                             }
                         },
                         actions = {
+                            IconButton(onClick = { vm.openGlobalSearch() }) {
+                                Icon(Icons.Default.Search, contentDescription = "Search products")
+                            }
                             SyncStatusChip(
                                 status = syncStatus,
                                 onClick = { vm.syncNow(false) }
@@ -290,6 +296,7 @@ fun OfficeStockRoot(vm: OfficeStockViewModel) {
                                 onScanClick = { vm.openMainScanner() },
                                 onAddProductClick = { productEditorState = Triple(null, "", null) },
                                 onLocationsClick = { vm.selectTab(MainTab.LOCATIONS) },
+                                onLocationClick = { locId -> vm.openLocation(locId) },
                                 onLowStockClick = { vm.openLowStockInventory() },
                                 onProductClick = { id -> vm.openProductDetail(id) }
                             )
@@ -299,7 +306,10 @@ fun OfficeStockRoot(vm: OfficeStockViewModel) {
                                 products = products,
                                 locations = locations,
                                 filter = inventoryFilter,
+                                query = inventoryQuery,
+                                focusTick = searchFocusTick,
                                 repository = vm.repository,
+                                onQueryChange = { vm.setInventorySearchQuery(it) },
                                 onFilterChange = { vm.setInventoryFilter(it) },
                                 onOpenDetail = { id -> vm.openProductDetail(id) },
                                 onOpenAddProduct = { productEditorState = Triple(null, "", null) },

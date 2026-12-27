@@ -161,4 +161,27 @@ object StockDomainHelper {
             else -> null
         }
     }
+
+    fun matchesProductQuery(item: ProductWithStock, rawQuery: String): Boolean {
+        val q = rawQuery.trim().lowercase()
+        if (q.isEmpty()) return true
+        val p = item.product
+        return p.name.lowercase().contains(q) ||
+            p.sku.lowercase().contains(q) ||
+            p.barcode.lowercase().contains(q) ||
+            p.category.lowercase().contains(q) ||
+            p.notes.lowercase().contains(q) ||
+            item.spots.any {
+                it.locationPath.lowercase().contains(q) ||
+                    it.locationCode.lowercase().contains(q)
+            }
+    }
+
+    fun matchesLocationQuery(loc: LocationWithPath, rawQuery: String): Boolean {
+        val q = rawQuery.trim().lowercase()
+        if (q.isEmpty()) return true
+        return loc.path.lowercase().contains(q) ||
+            loc.location.code.lowercase().contains(q) ||
+            loc.location.notes.lowercase().contains(q)
+    }
 }

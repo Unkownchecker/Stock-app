@@ -78,4 +78,23 @@ class StockDomainHelperTest {
         )
         assertTrue(movCsv.contains("OUT,Cable,-2,\"Room, 1\""))
     }
+
+    @Test
+    fun searchMatchesProductNameBarcodeAndLocationCode() {
+        val zone = LocationEntity("z1", null, "ZONE", "Store Room", "SR-01", "OFFICESTOCK:LOC:z1", "Near door", null, 1L, 1L, null)
+        val prod = ProductEntity("p1", "HP 88A Toner", "TON-88", "890999", "Printer", "pcs", 2, "Black ink", null, 1L, 1L, null)
+        val bals = listOf(StockBalanceEntity("p1::z1", "p1", "z1", 4, 1L))
+        val items = StockDomainHelper.enrichProducts(listOf(prod), listOf(zone), bals)
+        val locs = StockDomainHelper.enrichLocations(listOf(zone), bals, setOf("p1"))
+
+        assertTrue(StockDomainHelper.matchesProductQuery(items.first(), "toner"))
+        assertTrue(StockDomainHelper.matchesProductQuery(items.first(), "890999"))
+        assertTrue(StockDomainHelper.matchesProductQuery(items.first(), "sr-01"))
+        assertTrue(StockDomainHelper.matchesProductQuery(items.first(), "store room"))
+        assertEquals(false, StockDomainHelper.matchesProductQuery(items.first(), "stapler"))
+
+        assertTrue(StockDomainHelper.matchesLocationQuery(locs.first(), "sr-01"))
+        assertTrue(StockDomainHelper.matchesLocationQuery(locs.first(), "near door"))
+        assertEquals(false, StockDomainHelper.matchesLocationQuery(locs.first(), "basement"))
+    }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
@@ -97,11 +98,8 @@ fun LocationsScreen(
     }
 
     val childLocations = remember(locations, selectedLocationId, search) {
-        val q = search.trim().lowercase()
-        if (q.isNotEmpty()) {
-            locations.filter {
-                it.path.lowercase().contains(q) || it.location.code.lowercase().contains(q)
-            }
+        if (search.isNotBlank()) {
+            locations.filter { StockDomainHelper.matchesLocationQuery(it, search) }
         } else {
             locations.filter { it.location.parentId == selectedLocationId }
         }
@@ -141,6 +139,13 @@ fun LocationsScreen(
                 onValueChange = { search = it },
                 placeholder = { Text("Search any room, rack, or shelf...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (search.isNotEmpty()) {
+                        IconButton(onClick = { search = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()

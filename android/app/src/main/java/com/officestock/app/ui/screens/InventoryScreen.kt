@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Place
@@ -43,12 +44,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +60,7 @@ import com.officestock.app.data.local.StockMovementEntity
 import com.officestock.app.data.repository.InventoryRepository
 import com.officestock.app.data.repository.LocationWithPath
 import com.officestock.app.data.repository.ProductWithStock
+import com.officestock.app.data.repository.StockDomainHelper
 import com.officestock.app.ui.InventoryFilter
 import com.officestock.app.ui.components.EntityPhotoThumbnail
 import com.officestock.app.ui.components.QrPreviewDialog
@@ -74,7 +79,10 @@ fun InventoryScreen(
     products: List<ProductWithStock>,
     locations: List<LocationWithPath>,
     filter: InventoryFilter,
+    query: String,
+    focusTick: Int,
     repository: InventoryRepository,
+    onQueryChange: (String) -> Unit,
     onFilterChange: (InventoryFilter) -> Unit,
     onOpenDetail: (String) -> Unit,
     onOpenAddProduct: () -> Unit,
@@ -88,16 +96,21 @@ fun InventoryScreen(
         reason: String
     ) -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     var actionTarget by remember { mutableStateOf<Pair<ProductWithStock, StockDialogMode>?>(null) }
+    val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(focusTick) {
+        if (focusTick > 0) {
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
 
     val categories = remember(products) {
         listOf("All") + products.map { it.product.category }.filter { it.isNotBlank() }.distinct().sorted()
     }
 
     val filtered = remember(products, query, filter, selectedCategory) {
-        val q = query.trim().lowercase()
         products.filter { item ->
             val matchesFilter = when (filter) {
                 InventoryFilter.ALL -> true
@@ -105,14 +118,7 @@ fun InventoryScreen(
                 InventoryFilter.OUT_OF_STOCK -> item.isOutOfStock
             }
             val matchesCategory = selectedCategory == "All" || item.product.category == selectedCategory
-            val matchesQuery = q.isEmpty() ||
-                item.product.name.lowercase().contains(q) ||
-                item.product.sku.lowercase().contains(q) ||
-                item.product.barcode.lowercase().contains(q) ||
-                item.product.category.lowercase().contains(q) ||
-                item.product.notes.lowercase().contains(q) ||
-                item.spots.any { it.locationPath.lowercase().contains(q) }
-            matchesFilter && matchesCategory && matchesQuery
+            matchesFilter && matchesCategory && StockDomainHelper.matchesProductQuery(item, query)
         }
     }
 
@@ -123,17 +129,26 @@ fun InventoryScreen(
         ) {
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search product, barcode, or shelf...") },
+                onValueChange = onQueryChange,
+                placeholder = { Text("Search product, SKU, barcode, or shelf...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
-                    IconButton(onClick = onScanClick) {
-                        Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                        IconButton(onClick = onScanClick) {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan")
+                        }
                     }
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(searchFocusRequester)
             )
 
             Row(

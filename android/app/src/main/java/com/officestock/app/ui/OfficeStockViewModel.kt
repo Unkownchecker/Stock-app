@@ -60,6 +60,12 @@ class OfficeStockViewModel(application: Application) : AndroidViewModel(applicat
     private val _inventoryFilter = MutableStateFlow(InventoryFilter.ALL)
     val inventoryFilter: StateFlow<InventoryFilter> = _inventoryFilter.asStateFlow()
 
+    private val _inventorySearchQuery = MutableStateFlow("")
+    val inventorySearchQuery: StateFlow<String> = _inventorySearchQuery.asStateFlow()
+
+    private val _searchFocusTick = MutableStateFlow(0)
+    val searchFocusTick: StateFlow<Int> = _searchFocusTick.asStateFlow()
+
     private val _selectedProductId = MutableStateFlow<String?>(null)
     val selectedProductId: StateFlow<String?> = _selectedProductId.asStateFlow()
 
@@ -107,6 +113,17 @@ class OfficeStockViewModel(application: Application) : AndroidViewModel(applicat
 
     fun setInventoryFilter(filter: InventoryFilter) {
         _inventoryFilter.value = filter
+    }
+
+    fun setInventorySearchQuery(query: String) {
+        _inventorySearchQuery.value = query
+    }
+
+    fun openGlobalSearch() {
+        _selectedProductId.value = null
+        _showSettings.value = false
+        _activeTab.value = MainTab.PRODUCTS
+        _searchFocusTick.value += 1
     }
 
     fun openProductDetail(productId: String?) {

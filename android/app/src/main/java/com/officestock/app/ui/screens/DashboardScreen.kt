@@ -17,21 +17,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +49,7 @@ import com.officestock.app.data.local.StockMovementEntity
 import com.officestock.app.data.repository.InventoryRepository
 import com.officestock.app.data.repository.LocationWithPath
 import com.officestock.app.data.repository.ProductWithStock
+import com.officestock.app.data.repository.StockDomainHelper
 import com.officestock.app.ui.components.EntityPhotoThumbnail
 import com.officestock.app.ui.components.StockBadge
 import com.officestock.app.ui.theme.BrandEmerald
@@ -64,13 +72,24 @@ fun DashboardScreen(
     onScanClick: () -> Unit,
     onAddProductClick: () -> Unit,
     onLocationsClick: () -> Unit,
+    onLocationClick: (String) -> Unit,
     onLowStockClick: () -> Unit,
     onProductClick: (String) -> Unit
 ) {
+    var searchQuery by remember { mutableStateOf("") }
     val totalUnits = remember(products) { products.sumOf { it.totalQuantity } }
     val alertingItems = remember(products) { products.filter { it.isAlerting } }
     val recentMovements = remember(movements) { movements.take(8) }
     val timeFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
+
+    val matchingProducts = remember(products, searchQuery) {
+        if (searchQuery.isBlank()) emptyList()
+        else products.filter { StockDomainHelper.matchesProductQuery(it, searchQuery) }
+    }
+    val matchingLocations = remember(locations, searchQuery) {
+        if (searchQuery.isBlank()) emptyList()
+        else locations.filter { StockDomainHelper.matchesLocationQuery(it, searchQuery) }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -78,145 +97,269 @@ fun DashboardScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Button(
-                    onClick = onScanClick,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1.2f).height(52.dp)
-                ) {
-                    Icon(Icons.Default.QrCodeScanner, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Scan QR / Barcode")
-                }
-                FilledTonalButton(
-                    onClick = onAddProductClick,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(0.9f).height(52.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Product")
-                }
-            }
-        }
-
-        item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                KpiCard(
-                    title = "Products",
-                    value = products.size.toString(),
-                    subtitle = "$totalUnits total units",
-                    icon = Icons.Default.Inventory2,
-                    bg = BrandMint.copy(alpha = 0.65f),
-                    tint = BrandEmerald,
-                    modifier = Modifier.weight(1f),
-                    onClick = onLowStockClick
-                )
-                KpiCard(
-                    title = "Low / Out",
-                    value = alertingItems.size.toString(),
-                    subtitle = if (alertingItems.isEmpty()) "All stocked" else "Needs restock",
-                    icon = Icons.Default.Warning,
-                    bg = if (alertingItems.isEmpty()) BrandMint.copy(alpha = 0.5f) else StatusWarnBg,
-                    tint = if (alertingItems.isEmpty()) BrandEmerald else StatusWarnText,
-                    modifier = Modifier.weight(1f),
-                    onClick = onLowStockClick
-                )
-                KpiCard(
-                    title = "Locations",
-                    value = locations.size.toString(),
-                    subtitle = "Rooms & bins",
-                    icon = Icons.Default.Place,
-                    bg = MaterialTheme.colorScheme.secondaryContainer,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.weight(1f),
-                    onClick = onLocationsClick
-                )
-            }
-        }
-
-        if (alertingItems.isNotEmpty()) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Low Stock Watchlist", style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = onLowStockClick) { Text("View All") }
-                }
-            }
-            items(alertingItems.take(4), key = { "alert_${it.product.id}" }) { item ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onProductClick(item.product.id) }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(12.dp)
-                    ) {
-                        EntityPhotoThumbnail(
-                            photoId = item.product.photoId,
-                            repository = repository,
-                            size = 48.dp
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                item.product.name,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val spotSummary = if (item.spots.isEmpty()) {
-                                "No location assigned"
-                            } else {
-                                "Kept at: " + item.spots.joinToString(", ") { "${it.locationPath} (${it.quantity})" }
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search item, SKU, barcode, or shelf...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
                             }
-                            Text(
-                                spotSummary,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        StockBadge(item.totalQuantity, item.product.unit, item.product.minQuantity)
+                        IconButton(onClick = onScanClick) {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (searchQuery.isNotBlank()) {
+            if (matchingProducts.isEmpty() && matchingLocations.isEmpty()) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp).fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("No items or locations match \"$searchQuery\"", style = MaterialTheme.typography.titleMedium)
+                            Button(onClick = onAddProductClick) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add New Product")
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (matchingProducts.isNotEmpty()) {
+                    item {
+                        Text("Matching Products (${matchingProducts.size})", style = MaterialTheme.typography.titleMedium)
+                    }
+                    items(matchingProducts.take(20), key = { "dash_search_p_${it.product.id}" }) { item ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onProductClick(item.product.id) }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(12.dp)
+                            ) {
+                                EntityPhotoThumbnail(
+                                    photoId = item.product.photoId,
+                                    repository = repository,
+                                    size = 50.dp
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        item.product.name,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val spotSummary = if (item.spots.isEmpty()) {
+                                        "No shelf assigned"
+                                    } else {
+                                        "Kept at: " + item.spots.joinToString(", ") { "${it.locationPath} (${it.quantity})" }
+                                    }
+                                    Text(
+                                        spotSummary,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                StockBadge(item.totalQuantity, item.product.unit, item.product.minQuantity)
+                            }
+                        }
+                    }
+                }
+
+                if (matchingLocations.isNotEmpty()) {
+                    item {
+                        Text("Matching Locations (${matchingLocations.size})", style = MaterialTheme.typography.titleMedium)
+                    }
+                    items(matchingLocations.take(10), key = { "dash_search_l_${it.location.id}" }) { loc ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onLocationClick(loc.location.id) }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(12.dp)
+                            ) {
+                                Icon(Icons.Default.Place, contentDescription = null, tint = BrandEmerald)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(loc.path, fontWeight = FontWeight.SemiBold)
+                                    Text("${loc.productCount} products • ${loc.totalUnits} units", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
-
-        item {
-            Text("Recent Stock Activity", style = MaterialTheme.typography.titleMedium)
-        }
-
-        if (recentMovements.isEmpty()) {
+        } else {
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(14.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        "No stock movements yet. Add a storage location and your first product to get started!",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(16.dp)
+                    Button(
+                        onClick = onScanClick,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1.2f).height(52.dp)
+                    ) {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Scan QR / Barcode")
+                    }
+                    FilledTonalButton(
+                        onClick = onAddProductClick,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(0.9f).height(52.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Product")
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    KpiCard(
+                        title = "Products",
+                        value = products.size.toString(),
+                        subtitle = "$totalUnits total units",
+                        icon = Icons.Default.Inventory2,
+                        bg = BrandMint.copy(alpha = 0.65f),
+                        tint = BrandEmerald,
+                        modifier = Modifier.weight(1f),
+                        onClick = onLowStockClick
+                    )
+                    KpiCard(
+                        title = "Low / Out",
+                        value = alertingItems.size.toString(),
+                        subtitle = if (alertingItems.isEmpty()) "All stocked" else "Needs restock",
+                        icon = Icons.Default.Warning,
+                        bg = if (alertingItems.isEmpty()) BrandMint.copy(alpha = 0.5f) else StatusWarnBg,
+                        tint = if (alertingItems.isEmpty()) BrandEmerald else StatusWarnText,
+                        modifier = Modifier.weight(1f),
+                        onClick = onLowStockClick
+                    )
+                    KpiCard(
+                        title = "Locations",
+                        value = locations.size.toString(),
+                        subtitle = "Rooms & bins",
+                        icon = Icons.Default.Place,
+                        bg = MaterialTheme.colorScheme.secondaryContainer,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f),
+                        onClick = onLocationsClick
                     )
                 }
             }
-        } else {
-            items(recentMovements, key = { "dash_${it.id}" }) { mov ->
-                MovementCard(mov = mov, formattedTime = timeFmt.format(Date(mov.createdAt)))
+
+            if (alertingItems.isNotEmpty()) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Low Stock Watchlist", style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = onLowStockClick) { Text("View All") }
+                    }
+                }
+                items(alertingItems.take(4), key = { "alert_${it.product.id}" }) { item ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onProductClick(item.product.id) }
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            EntityPhotoThumbnail(
+                                photoId = item.product.photoId,
+                                repository = repository,
+                                size = 48.dp
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    item.product.name,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val spotSummary = if (item.spots.isEmpty()) {
+                                    "No location assigned"
+                                } else {
+                                    "Kept at: " + item.spots.joinToString(", ") { "${it.locationPath} (${it.quantity})" }
+                                }
+                                Text(
+                                    spotSummary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            StockBadge(item.totalQuantity, item.product.unit, item.product.minQuantity)
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text("Recent Stock Activity", style = MaterialTheme.typography.titleMedium)
+            }
+
+            if (recentMovements.isEmpty()) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "No stock movements yet. Add a storage location and your first product to get started!",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                items(recentMovements, key = { "dash_${it.id}" }) { mov ->
+                    MovementCard(mov = mov, formattedTime = timeFmt.format(Date(mov.createdAt)))
+                }
             }
         }
     }
