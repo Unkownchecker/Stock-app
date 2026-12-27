@@ -427,6 +427,58 @@ class InventoryRepository(private val context: Context) {
         return entity
     }
 
+    suspend fun resolveOrCreateStructuredLocation(
+        zoneInput: String,
+        rackInput: String,
+        shelfInput: String
+    ): LocationWithPath {
+        val zoneRaw = zoneInput.trim()
+        require(zoneRaw.isNotEmpty()) { "Zone is required" }
+
+        val allActive = dao.getAllActiveLocations().toMutableList()
+
+        // 1. Zone
+        val zone = StockDomainHelper.findMatchingChildLocation(allActive, null, "ZONE", zoneRaw)
+            ?: run {
+                val (zName, zCode) = StockDomainHelper.normalizeLocationPart(zoneRaw, "ZONE")
+                saveLocation(null, null, "ZONE", zName, zCode, "", null).also { allActive.add(it) }
+            }
+
+        var target = zone
+        val rackRaw = rackInput.trim()
+        if (rackRaw.isNotEmpty()) {
+            val rack = StockDomainHelper.findMatchingChildLocation(allActive, zone.id, "RACK", rackRaw)
+                ?: run {
+                    val (rName, rShortCode) = StockDomainHelper.normalizeLocationPart(rackRaw, "RACK")
+                    val fullCode = listOf(zone.code, rShortCode).filter { it.isNotBlank() }.joinToString("-")
+                    saveLocation(null, zone.id, "RACK", rName, fullCode, "", null).also { allActive.add(it) }
+                }
+            target = rack
+
+            val shelfRaw = shelfInput.trim()
+            if (shelfRaw.isNotEmpty()) {
+                val shelf = StockDomainHelper.findMatchingChildLocation(allActive, rack.id, "BIN", shelfRaw)
+                    ?: run {
+                        val (sName, sShortCode) = StockDomainHelper.normalizeLocationPart(shelfRaw, "BIN")
+                        val fullCode = listOf(rack.code.ifBlank { zone.code }, sShortCode)
+                            .filter { it.isNotBlank() }
+                            .joinToString("-")
+                        saveLocation(null, rack.id, "BIN", sName, fullCode, "", null).also { allActive.add(it) }
+                    }
+                target = shelf
+            }
+        }
+
+        val pathMap = StockDomainHelper.buildLocationPathMap(allActive)
+        return LocationWithPath(
+            location = target,
+            path = pathMap[target.id] ?: target.name,
+            childCount = allActive.count { it.parentId == target.id },
+            productCount = 0,
+            totalUnits = 0
+        )
+    }
+
     suspend fun deleteLocation(locationId: String): Result<Unit> {
         val allLocs = dao.getAllActiveLocations()
         val subtree = StockDomainHelper.collectDescendantIds(locationId, allLocs)

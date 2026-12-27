@@ -222,6 +222,7 @@ fun InventoryScreen(
             product = target.first,
             locations = locations,
             initialMode = target.second,
+            repository = repository,
             onDismiss = { actionTarget = null },
             onSubmit = { mode, fromLoc, toLoc, qty, reason ->
                 actionTarget = null
@@ -559,6 +560,7 @@ fun ProductDetailScreen(
             locations = locations,
             initialMode = pendingAction.first,
             initialLocationId = pendingAction.second,
+            repository = repository,
             onDismiss = { actionModeAndLoc = null },
             onSubmit = { mode, fromLoc, toLoc, qty, reason ->
                 actionModeAndLoc = null

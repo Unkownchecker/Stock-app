@@ -421,6 +421,168 @@ fun WhereKeptSpotsList(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StructuredZoneRackShelfForm(
+    zone: String,
+    rack: String,
+    shelf: String,
+    locations: List<LocationWithPath>,
+    onZoneChange: (String) -> Unit,
+    onRackChange: (String) -> Unit,
+    onShelfChange: (String) -> Unit
+) {
+    val rawLocs = remember(locations) { locations.map { it.location } }
+    val zoneChoices = remember(locations) { locations.filter { it.location.level == "ZONE" } }
+    val matchedZoneEntity = remember(rawLocs, zone) {
+        if (zone.isBlank()) null
+        else StockDomainHelper.findMatchingChildLocation(rawLocs, null, "ZONE", zone)
+    }
+    val rackChoices = remember(locations, matchedZoneEntity) {
+        if (matchedZoneEntity == null) emptyList()
+        else locations.filter { it.location.parentId == matchedZoneEntity.id && it.location.level == "RACK" }
+    }
+    val matchedRackEntity = remember(rawLocs, matchedZoneEntity, rack) {
+        if (matchedZoneEntity == null || rack.isBlank()) null
+        else StockDomainHelper.findMatchingChildLocation(rawLocs, matchedZoneEntity.id, "RACK", rack)
+    }
+    val shelfChoices = remember(locations, matchedRackEntity) {
+        if (matchedRackEntity == null) emptyList()
+        else locations.filter { it.location.parentId == matchedRackEntity.id && it.location.level == "BIN" }
+    }
+
+    val previewText = remember(zone, rack, shelf) {
+        val parts = buildList {
+            if (zone.isNotBlank()) add(StockDomainHelper.normalizeLocationPart(zone, "ZONE").first)
+            if (rack.isNotBlank()) add(StockDomainHelper.normalizeLocationPart(rack, "RACK").first)
+            if (shelf.isNotBlank()) add(StockDomainHelper.normalizeLocationPart(shelf, "BIN").first)
+        }
+        parts.joinToString(" › ")
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = zone,
+                onValueChange = onZoneChange,
+                label = { Text("Zone *") },
+                placeholder = { Text("1, A, Store") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = rack,
+                onValueChange = onRackChange,
+                label = { Text("Rack") },
+                placeholder = { Text("4, B") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        OutlinedTextField(
+            value = shelf,
+            onValueChange = onShelfChange,
+            label = { Text("Shelf / Bin (optional)") },
+            placeholder = { Text("e.g., 2, Top, Box 3") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (previewText.isNotBlank()) {
+            Surface(color = BrandMint.copy(alpha = 0.55f), shape = RoundedCornerShape(8.dp)) {
+                Text(
+                    text = "Spot: $previewText",
+                    color = BrandEmerald,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        if (zoneChoices.isNotEmpty()) {
+            Text("Existing Zones (tap to pick)", style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                zoneChoices.take(8).forEach { z ->
+                    FilterChip(
+                        selected = matchedZoneEntity?.id == z.location.id,
+                        onClick = { onZoneChange(z.location.name) },
+                        label = { Text(z.location.name) }
+                    )
+                }
+            }
+        }
+
+        if (rackChoices.isNotEmpty()) {
+            Text("Racks in ${matchedZoneEntity?.name}", style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                rackChoices.take(8).forEach { r ->
+                    FilterChip(
+                        selected = matchedRackEntity?.id == r.location.id,
+                        onClick = { onRackChange(r.location.name) },
+                        label = { Text(r.location.name) }
+                    )
+                }
+            }
+        }
+
+        if (shelfChoices.isNotEmpty()) {
+            Text("Shelves in ${matchedRackEntity?.name}", style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                shelfChoices.take(8).forEach { s ->
+                    FilterChip(
+                        selected = shelf.equals(s.location.name, ignoreCase = true),
+                        onClick = { onShelfChange(s.location.name) },
+                        label = { Text(s.location.name) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun QuickLocationDialog(
+    locations: List<LocationWithPath>,
+    onDismiss: () -> Unit,
+    onSave: (zone: String, rack: String, shelf: String) -> Unit
+) {
+    var zone by remember { mutableStateOf("") }
+    var rack by remember { mutableStateOf("") }
+    var shelf by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Quick Add Zone / Rack / Shelf") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                StructuredZoneRackShelfForm(
+                    zone = zone,
+                    rack = rack,
+                    shelf = shelf,
+                    locations = locations,
+                    onZoneChange = { zone = it },
+                    onRackChange = { rack = it },
+                    onShelfChange = { shelf = it }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = zone.isNotBlank(),
+                onClick = { onSave(zone, rack, shelf) }
+            ) { Text("Save Spot") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
 @Composable
 fun LocationPickerDialog(
     title: String,
@@ -428,10 +590,18 @@ fun LocationPickerDialog(
     selectedLocationId: String?,
     spotQuantities: Map<String, Int> = emptyMap(),
     unit: String = "",
+    repository: InventoryRepository? = null,
     onSelect: (LocationWithPath) -> Unit,
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var quickMode by remember { mutableStateOf(repository != null && locations.isEmpty()) }
+    var zone by remember { mutableStateOf("") }
+    var rack by remember { mutableStateOf("") }
+    var shelf by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
     val filtered = remember(locations, query) {
         val q = query.trim().lowercase()
         if (q.isEmpty()) locations
@@ -445,55 +615,106 @@ fun LocationPickerDialog(
         title = { Text(title) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search room, rack, or shelf...") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                if (filtered.isEmpty()) {
-                    Text(
-                        "No locations yet. Create a Room/Rack/Shelf in the Locations tab first.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
+                if (repository != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !quickMode,
+                            onClick = { quickMode = false },
+                            label = { Text("Pick Existing") }
+                        )
+                        FilterChip(
+                            selected = quickMode,
+                            onClick = { quickMode = true },
+                            label = { Text("Enter Zone / Rack") }
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                if (quickMode && repository != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 340.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StructuredZoneRackShelfForm(
+                            zone = zone,
+                            rack = rack,
+                            shelf = shelf,
+                            locations = locations,
+                            onZoneChange = { zone = it },
+                            onRackChange = { rack = it },
+                            onShelfChange = { shelf = it }
+                        )
+                        Button(
+                            enabled = zone.isNotBlank() && !saving,
+                            onClick = {
+                                saving = true
+                                scope.launch {
+                                    val resolved = repository.resolveOrCreateStructuredLocation(zone, rack, shelf)
+                                    saving = false
+                                    onSelect(resolved)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (saving) "Saving..." else "Use This Spot")
+                        }
+                    }
                 } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                        items(filtered, key = { it.location.id }) { loc ->
-                            val isSelected = loc.location.id == selectedLocationId
-                            Surface(
-                                color = if (isSelected) BrandMint else Color.Transparent,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 2.dp)
-                                    .clickable { onSelect(loc) }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("Search zone, rack, or shelf...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (filtered.isEmpty()) {
+                        Text(
+                            if (repository != null) "No matching spots. Switch to 'Enter Zone / Rack' above to add one right now."
+                            else "No locations yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                            items(filtered, key = { it.location.id }) { loc ->
+                                val isSelected = loc.location.id == selectedLocationId
+                                Surface(
+                                    color = if (isSelected) BrandMint else Color.Transparent,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp)
+                                        .clickable { onSelect(loc) }
                                 ) {
-                                    Icon(
-                                        Icons.Default.Place,
-                                        contentDescription = null,
-                                        tint = BrandEmerald,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(loc.path, style = MaterialTheme.typography.bodyLarge)
-                                        val qtyHere = spotQuantities[loc.location.id] ?: 0
-                                        val meta = buildString {
-                                            append(loc.location.level)
-                                            if (loc.location.code.isNotBlank()) append(" • ${loc.location.code}")
-                                            if (qtyHere > 0) append(" • $qtyHere $unit here".trimEnd())
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Place,
+                                            contentDescription = null,
+                                            tint = BrandEmerald,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(loc.path, style = MaterialTheme.typography.bodyLarge)
+                                            val qtyHere = spotQuantities[loc.location.id] ?: 0
+                                            val meta = buildString {
+                                                append(loc.location.level)
+                                                if (loc.location.code.isNotBlank()) append(" • ${loc.location.code}")
+                                                if (qtyHere > 0) append(" • $qtyHere $unit here".trimEnd())
+                                            }
+                                            Text(meta, style = MaterialTheme.typography.bodyMedium)
                                         }
-                                        Text(meta, style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                    if (isSelected) {
-                                        Icon(Icons.Default.Check, contentDescription = null, tint = BrandEmerald)
+                                        if (isSelected) {
+                                            Icon(Icons.Default.Check, contentDescription = null, tint = BrandEmerald)
+                                        }
                                     }
                                 }
                             }
@@ -516,6 +737,7 @@ fun StockActionDialog(
     locations: List<LocationWithPath>,
     initialMode: StockDialogMode = StockDialogMode.IN,
     initialLocationId: String? = null,
+    repository: InventoryRepository? = null,
     onDismiss: () -> Unit,
     onSubmit: (
         mode: StockDialogMode,
@@ -693,6 +915,7 @@ fun StockActionDialog(
             selectedLocationId = toLoc?.location?.id,
             spotQuantities = spotQtyMap,
             unit = product.product.unit,
+            repository = repository,
             onSelect = {
                 toLoc = it
                 pickingFor = null
@@ -722,7 +945,10 @@ fun ProductEditorDialog(
         notes: String,
         photoId: String?,
         initialLoc: LocationWithPath?,
-        initialQty: Int
+        initialQty: Int,
+        zoneInput: String,
+        rackInput: String,
+        shelfInput: String
     ) -> Unit
 ) {
     var name by remember { mutableStateOf(existing?.name ?: "") }
@@ -734,6 +960,10 @@ fun ProductEditorDialog(
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
     var photoId by remember { mutableStateOf(existing?.photoId) }
 
+    var useQuickLocationEntry by remember { mutableStateOf(prefilledLocationId == null) }
+    var zoneInput by remember { mutableStateOf("") }
+    var rackInput by remember { mutableStateOf("") }
+    var shelfInput by remember { mutableStateOf("") }
     var initialLoc by remember {
         mutableStateOf(
             locations.firstOrNull { it.location.id == prefilledLocationId } ?: locations.firstOrNull()
@@ -836,12 +1066,36 @@ fun ProductEditorDialog(
                 }
 
                 if (existing == null) {
-                    Text("Initial Stock & Where Kept (optional)", style = MaterialTheme.typography.labelMedium)
-                    OutlinedButton(
-                        onClick = { showLocPicker = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(initialLoc?.path ?: "Select Shelf / Location")
+                    Text("Where Kept & Opening Quantity", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = useQuickLocationEntry,
+                            onClick = { useQuickLocationEntry = true },
+                            label = { Text("Zone / Rack") }
+                        )
+                        FilterChip(
+                            selected = !useQuickLocationEntry,
+                            onClick = { useQuickLocationEntry = false },
+                            label = { Text("Pick Existing") }
+                        )
+                    }
+                    if (useQuickLocationEntry) {
+                        StructuredZoneRackShelfForm(
+                            zone = zoneInput,
+                            rack = rackInput,
+                            shelf = shelfInput,
+                            locations = locations,
+                            onZoneChange = { zoneInput = it },
+                            onRackChange = { rackInput = it },
+                            onShelfChange = { shelfInput = it }
+                        )
+                    } else {
+                        OutlinedButton(
+                            onClick = { showLocPicker = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(initialLoc?.path ?: "Select Shelf / Location")
+                        }
                     }
                     OutlinedTextField(
                         value = initialQtyText,
@@ -851,6 +1105,13 @@ fun ProductEditorDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (useQuickLocationEntry && zoneInput.isBlank() && (rackInput.isNotBlank() || shelfInput.isNotBlank() || (initialQtyText.toIntOrNull() ?: 0) > 0)) {
+                        Text(
+                            text = "Enter Zone above to place opening stock in that spot.",
+                            color = StatusWarnText,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 }
 
                 OutlinedTextField(
@@ -875,8 +1136,11 @@ fun ProductEditorDialog(
                         minQtyText.toIntOrNull() ?: 0,
                         notes,
                         photoId,
-                        initialLoc,
-                        initialQtyText.toIntOrNull() ?: 0
+                        if (useQuickLocationEntry) null else initialLoc,
+                        initialQtyText.toIntOrNull() ?: 0,
+                        if (useQuickLocationEntry) zoneInput else "",
+                        if (useQuickLocationEntry) rackInput else "",
+                        if (useQuickLocationEntry) shelfInput else ""
                     )
                 }
             ) {
@@ -893,6 +1157,7 @@ fun ProductEditorDialog(
             title = "Select Initial Storage Spot",
             locations = locations,
             selectedLocationId = initialLoc?.location?.id,
+            repository = repository,
             onSelect = {
                 initialLoc = it
                 showLocPicker = false

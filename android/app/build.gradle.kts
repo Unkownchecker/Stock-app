@@ -12,8 +12,8 @@ android {
         applicationId = "com.officestock.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         // Pre-configured with deployed Cloudflare Worker URL (still editable in app connection screen)
         buildConfigField("String", "DEFAULT_WORKER_URL", "\"https://office-stock-sync.hakimistocks00.workers.dev\"")

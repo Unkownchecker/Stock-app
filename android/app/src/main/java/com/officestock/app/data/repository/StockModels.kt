@@ -221,4 +221,64 @@ object StockDomainHelper {
             )
         }.sortedByDescending { it.totalQuantity }
     }
+
+    fun normalizeLocationPart(rawInput: String, level: String): Pair<String, String> {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return "" to ""
+
+        val upper = trimmed.uppercase()
+        val (prefixWord, shortPrefix) = when (level) {
+            "ZONE" -> "Zone" to "Z"
+            "RACK" -> "Rack" to "R"
+            else -> "Shelf" to "S"
+        }
+
+        // Handle "Z1" -> ("Zone 1", "Z1"), "R4" -> ("Rack 4", "R4"), "S2" -> ("Shelf 2", "S2")
+        val prefixedDigitRegex = Regex("^${shortPrefix}(\\d{1,4})$")
+        prefixedDigitRegex.matchEntire(upper)?.let { match ->
+            val num = match.groupValues[1]
+            return "$prefixWord $num" to "$shortPrefix$num"
+        }
+
+        // Handle "Zone 1" / "Rack 4" / "Shelf 2" -> ("Zone 1", "Z1")
+        val fullWordRegex = Regex("^${prefixWord}\\s+([A-Za-z0-9]{1,4})$", RegexOption.IGNORE_CASE)
+        fullWordRegex.matchEntire(trimmed)?.let { match ->
+            val tag = match.groupValues[1].uppercase()
+            return "$prefixWord $tag" to "$shortPrefix$tag"
+        }
+
+        // Handle bare number or short tag like "1", "4", "A", "B2"
+        val bareShortRegex = Regex("^[A-Za-z0-9]{1,4}$")
+        if (bareShortRegex.matches(trimmed)) {
+            return "$prefixWord $upper" to "$shortPrefix$upper"
+        }
+
+        // Custom descriptive name like "Main Store" or "Steel Cabinet"
+        val cleanedName = trimmed.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        return cleanedName to ""
+    }
+
+    fun findMatchingChildLocation(
+        locations: List<LocationEntity>,
+        parentId: String?,
+        level: String,
+        rawInput: String
+    ): LocationEntity? {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return null
+        val (normName, normCode) = normalizeLocationPart(trimmed, level)
+        return locations.firstOrNull { loc ->
+            loc.deletedAt == null &&
+                loc.parentId == parentId &&
+                (loc.name.equals(trimmed, ignoreCase = true) ||
+                    loc.name.equals(normName, ignoreCase = true) ||
+                    (loc.code.isNotBlank() && (
+                        loc.code.equals(trimmed, ignoreCase = true) ||
+                            (normCode.isNotBlank() && (
+                                loc.code.equals(normCode, ignoreCase = true) ||
+                                    loc.code.endsWith("-$normCode", ignoreCase = true)
+                                ))
+                        )))
+        }
+    }
 }

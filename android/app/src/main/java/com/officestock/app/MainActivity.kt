@@ -330,6 +330,9 @@ fun OfficeStockRoot(vm: OfficeStockViewModel) {
                                 onSaveLocation = { id, parentId, level, name, code, notes, photoId ->
                                     vm.saveLocation(id, parentId, level, name, code, notes, photoId)
                                 },
+                                onQuickSaveLocation = { zone, rack, shelf ->
+                                    vm.saveQuickLocation(zone, rack, shelf)
+                                },
                                 onDeleteLocation = { id, onDeleted -> vm.deleteLocation(id, onDeleted) },
                                 onOpenProduct = { prodId ->
                                     vm.selectTab(MainTab.PRODUCTS)
@@ -505,10 +508,13 @@ fun OfficeStockRoot(vm: OfficeStockViewModel) {
                 repository = vm.repository,
                 onRequestBarcodeScan = { onCode -> vm.openScannerForResult(onCode) },
                 onDismiss = { productEditorState = null },
-                onSave = { name, sku, barcode, category, unit, minQty, notes, photoId, initLoc, initQty ->
+                onSave = { name, sku, barcode, category, unit, minQty, notes, photoId, initLoc, initQty, zone, rack, shelf ->
                     val existing = editor.first
                     productEditorState = null
-                    vm.saveProduct(existing?.id, name, sku, barcode, category, unit, minQty, notes, photoId, initLoc, initQty)
+                    vm.saveProduct(
+                        existing?.id, name, sku, barcode, category, unit, minQty, notes, photoId,
+                        initLoc, initQty, zone, rack, shelf
+                    )
                 }
             )
         }
@@ -519,6 +525,7 @@ fun OfficeStockRoot(vm: OfficeStockViewModel) {
                 product = quick.first,
                 locations = locations,
                 initialMode = quick.second,
+                repository = vm.repository,
                 onDismiss = { quickStockAction = null },
                 onSubmit = { mode, fromLoc, toLoc, qty, reason ->
                     quickStockAction = null

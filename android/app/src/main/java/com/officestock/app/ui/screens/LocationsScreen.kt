@@ -60,6 +60,7 @@ import com.officestock.app.data.repository.StockDomainHelper
 import com.officestock.app.ui.components.EntityPhotoThumbnail
 import com.officestock.app.ui.components.LocationEditorDialog
 import com.officestock.app.ui.components.QrPreviewDialog
+import com.officestock.app.ui.components.QuickLocationDialog
 import com.officestock.app.ui.components.StockBadge
 import com.officestock.app.ui.theme.BrandEmerald
 import com.officestock.app.ui.theme.BrandMint
@@ -73,12 +74,14 @@ fun LocationsScreen(
     repository: InventoryRepository,
     onSelectLocation: (String?) -> Unit,
     onSaveLocation: (existingId: String?, parentId: String?, level: String, name: String, code: String, notes: String, photoId: String?) -> Unit,
+    onQuickSaveLocation: (zone: String, rack: String, shelf: String) -> Unit,
     onDeleteLocation: (String, onDeleted: () -> Unit) -> Unit,
     onOpenProduct: (String) -> Unit,
     onAddProductAtLocation: (String) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var editorState by remember { mutableStateOf<Triple<LocationEntity?, LocationWithPath?, String>?>(null) }
+    var showQuickAdd by remember { mutableStateOf(false) }
     var qrPreviewLoc by remember { mutableStateOf<LocationWithPath?>(null) }
     var confirmDeleteLoc by remember { mutableStateOf<LocationWithPath?>(null) }
 
@@ -250,16 +253,26 @@ fun LocationsScreen(
                 }
             } else if (search.isBlank()) {
                 item {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Rooms & Storage Zones", style = MaterialTheme.typography.titleMedium)
-                        Button(onClick = { editorState = Triple(null, null, "ZONE") }) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Zones & Rooms", style = MaterialTheme.typography.titleMedium)
+                            Button(onClick = { showQuickAdd = true }) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Quick Zone / Rack")
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = { editorState = Triple(null, null, "ZONE") },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("New Room / Zone")
+                            Text("Add Single Zone / Room (with Photo)")
                         }
                     }
                 }
@@ -396,6 +409,17 @@ fun LocationsScreen(
                 }
             }
         }
+    }
+
+    if (showQuickAdd) {
+        QuickLocationDialog(
+            locations = locations,
+            onDismiss = { showQuickAdd = false },
+            onSave = { zone, rack, shelf ->
+                showQuickAdd = false
+                onQuickSaveLocation(zone, rack, shelf)
+            }
+        )
     }
 
     val editTriple = editorState

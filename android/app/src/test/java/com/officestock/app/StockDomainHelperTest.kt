@@ -127,4 +127,24 @@ class StockDomainHelperTest {
         assertEquals(1, groupB.spots.size)
         assertEquals("Store Room › Rack B", groupB.groupPath)
     }
+
+    @Test
+    fun structuredZoneRackShelfNormalizationAndMatchingWorks() {
+        assertEquals("Zone 2" to "Z2", StockDomainHelper.normalizeLocationPart("2", "ZONE"))
+        assertEquals("Zone A" to "ZA", StockDomainHelper.normalizeLocationPart("a", "ZONE"))
+        assertEquals("Rack 4" to "R4", StockDomainHelper.normalizeLocationPart("4", "RACK"))
+        assertEquals("Rack 4" to "R4", StockDomainHelper.normalizeLocationPart("r4", "RACK"))
+        assertEquals("Shelf 3" to "S3", StockDomainHelper.normalizeLocationPart("Shelf 3", "BIN"))
+        assertEquals("Main Store" to "", StockDomainHelper.normalizeLocationPart("main Store", "ZONE"))
+
+        val z2 = LocationEntity("z2", null, "ZONE", "Zone 2", "Z2", "OFFICESTOCK:LOC:z2", "", null, 1L, 1L, null)
+        val r4 = LocationEntity("r4", "z2", "RACK", "Rack 4", "Z2-R4", "OFFICESTOCK:LOC:r4", "", null, 1L, 1L, null)
+        val locs = listOf(z2, r4)
+
+        assertEquals(z2, StockDomainHelper.findMatchingChildLocation(locs, null, "ZONE", "2"))
+        assertEquals(z2, StockDomainHelper.findMatchingChildLocation(locs, null, "ZONE", "zone 2"))
+        assertEquals(r4, StockDomainHelper.findMatchingChildLocation(locs, "z2", "RACK", "4"))
+        assertEquals(r4, StockDomainHelper.findMatchingChildLocation(locs, "z2", "RACK", "R4"))
+        assertNull(StockDomainHelper.findMatchingChildLocation(locs, "z2", "RACK", "5"))
+    }
 }

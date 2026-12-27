@@ -350,6 +350,26 @@ class OfficeStockViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    suspend fun resolveStructuredLocation(
+        zoneInput: String,
+        rackInput: String,
+        shelfInput: String
+    ): LocationWithPath {
+        return repository.resolveOrCreateStructuredLocation(zoneInput, rackInput, shelfInput)
+    }
+
+    fun saveQuickLocation(zoneInput: String, rackInput: String, shelfInput: String) {
+        viewModelScope.launch {
+            runCatching {
+                repository.resolveOrCreateStructuredLocation(zoneInput, rackInput, shelfInput)
+            }.onSuccess { loc ->
+                showMessage("Saved ${loc.path}")
+            }.onFailure { err ->
+                showMessage(err.message ?: "Could not save location")
+            }
+        }
+    }
+
     fun saveProduct(
         existingId: String?,
         name: String,
@@ -361,9 +381,17 @@ class OfficeStockViewModel(application: Application) : AndroidViewModel(applicat
         notes: String,
         photoId: String?,
         initialLoc: LocationWithPath?,
-        initialQty: Int
+        initialQty: Int,
+        zoneInput: String = "",
+        rackInput: String = "",
+        shelfInput: String = ""
     ) {
         viewModelScope.launch {
+            val resolvedLoc = if (existingId == null && zoneInput.isNotBlank()) {
+                repository.resolveOrCreateStructuredLocation(zoneInput, rackInput, shelfInput)
+            } else {
+                initialLoc
+            }
             repository.saveProduct(
                 existingId = existingId,
                 name = name,
@@ -374,8 +402,8 @@ class OfficeStockViewModel(application: Application) : AndroidViewModel(applicat
                 minQuantity = minQuantity,
                 notes = notes,
                 photoId = photoId,
-                initialLocationId = initialLoc?.location?.id,
-                initialLocationLabel = initialLoc?.path ?: "",
+                initialLocationId = resolvedLoc?.location?.id,
+                initialLocationLabel = resolvedLoc?.path ?: "",
                 initialQuantity = initialQty
             )
             showMessage(if (existingId == null) "Product added" else "Product updated")
